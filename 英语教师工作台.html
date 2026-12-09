@@ -536,7 +536,7 @@ function stopSpeak(){ if(ttsSupported()) try{speechSynthesis.cancel();}catch(e){
 function playMaterial(id){ const m=DB.materials.find(x=>x.id===id); if(!m)return; if(m.fileId){ idbGet(m.fileId).then(f=>{ if(f){ const a=new Audio(URL.createObjectURL(f.blob)); a.playbackRate=window.speechRate||1; a.play(); return; } speak(m.text); }); } else speak(m.text); }
 function toggleTrans(){ $('#transcript').style.visibility=$('#show-trans').checked?'visible':'hidden'; }
 function openMaterial(id){ curMaterialId=id; renderListenPage(); }
-function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModal(id?'编辑听读材料':'新增听读材料',`<div class="field"><label>标题</label><input id="f-title" value="${esc(m.title)}"></div><div class="field"><label>年级</label><input id="f-grade" value="${esc(m.grade||'三年级')}"></div><div class="field"><label>类型</label><select id="f-type"><option value="listen" ${m.type==='listen'?'selected':''}>听读</option><option value="read" ${m.type==='read'?'selected':''}>阅读</option></select></div><div class="field"><label>正文（英文）</label><textarea id="f-text" rows="7" placeholder="粘贴英文短文，系统会按句号/问号自动分句">${esc(m.text)}</textarea></div><div class="field"><label>配套音频（可选）</label><input id="f-file" type="file" accept="audio/*"></div>`,()=>{ const title=$('#f-title').value.trim(), text=$('#f-text').value.trim(); if(!title||!text){toast('标题和正文必填','bad');return false;} const target=id?m:{id:uid()}; Object.assign(target,{title,grade:$('#f-grade').value.trim(),type:$('#f-type').value,text,createdAt:target.createdAt||now()}); if(!id)DB.materials.push(target); const f=$('#f-file').files[0]; if(f){ const aid=uid(); idbPut(f,aid).then(()=>{ target.fileId=aid; target.audioName=f.name; saveDB(); renderPage(); }).catch(()=>toast('音频保存失败（浏览器存储限制）','bad')); } saveDB(); renderPage(); toast('已保存','ok'); }); }
+function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModal(id?'编辑听读材料':'新增听读材料',`<div class="field"><label>标题</label><input id="f-title" value="${esc(m.title)}"></div><div class="field"><label>年级</label><input id="f-grade" value="${esc(m.grade||'三年级')}"></div><div class="field"><label>类型</label><select id="f-type"><option value="listen" ${m.type==='listen'?'selected':''}>听读</option><option value="read" ${m.type==='read'?'selected':''}>阅读</option></select></div><div class="field"><label>正文（英文）</label><textarea id="f-text" rows="7" placeholder="粘贴英文短文，系统会按句号/问号自动分句">${esc(m.text)}</textarea></div><div class="hint">音频请在保存后，用播放器下方的「上传音频」按钮添加。</div>`,()=>{ const title=$('#f-title').value.trim(), text=$('#f-text').value.trim(); if(!title||!text){toast('标题和正文必填','bad');return false;} const target=id?m:{id:uid()}; Object.assign(target,{title,grade:$('#f-grade').value.trim(),type:$('#f-type').value,text,createdAt:target.createdAt||now()}); if(!id)DB.materials.push(target); saveDB(); renderPage(); if(!id) openMaterial(target.id); toast('已保存','ok'); }); }
 function delMaterial(id){ if(!confirm('确定删除该材料？'))return; DB.materials=DB.materials.filter(x=>x.id!==id); if(curMaterialId===id)curMaterialId=null; saveDB(); renderPage(); }
 function attachAudio(id){
   const m=DB.materials.find(x=>x.id===id); if(!m)return;
@@ -549,7 +549,9 @@ function attachAudio(id){
       const aid=uid(); await idbPut(f,aid);
       m.fileId=aid; m.audioName=f.name;
       saveDB(); toast('音频已保存，本设备播放时会优先使用它','ok');
-      openMaterial(id);
+      curMaterialId=id;
+      if(PAGE!=='teacher-listen') navigate('teacher-listen');
+      else renderListenPage();
     }catch(e){ toast('音频保存失败：浏览器存储空间不足','bad'); }
   };
   i.click();
@@ -697,20 +699,54 @@ function parentTasks(){
   <div class="toolbar"><button class="btn ${parentTaskFilter==='all'?'':'btn-ghost'} btn-sm" onclick="filterParentTasks('all')">全部</button><button class="btn ${parentTaskFilter==='pending'?'':'btn-ghost'} btn-sm" onclick="filterParentTasks('pending')">待完成</button><button class="btn ${parentTaskFilter==='done'?'':'btn-ghost'} btn-sm" onclick="filterParentTasks('done')">已完成</button></div>
   <div class="card"><table><thead><tr><th>类型</th><th>任务名称</th><th>发布时间</th><th>截止日期</th><th>完成情况</th><th>操作</th></tr></thead><tbody>${tasks.map(t=>'<tr><td><span class="tag blue">'+TYPE_LABEL[t.type]+'</span></td><td><b>'+esc(t.title)+'</b></td><td>'+fmt(t.createdAt)+'</td><td>'+esc(t.deadline||'—')+'</td><td>'+(t.done?'<span class="tag green">已完成 '+t.score+' 分</span>':'<span class="tag orange">待完成</span>')+'</td><td><button class="btn btn-soft btn-sm" onclick="taskDetail(\''+t.type+'\',\''+t.id+'\')">查看任务</button></td></tr>').join('')||'<tr><td colspan="6" class="empty">该筛选条件下暂无任务</td></tr>'}</tbody></table></div>`;
 }
+let curTaskCtx=null;
 function taskDetail(type,id){
   const s=child(); const arr={listen:DB.materials,shadow:DB.scenes,dictation:DB.dictations,weekly:DB.weekly,test:DB.tests}[type]; const t=(arr||[]).find(x=>x.id===id); if(!t){toast('任务不存在','bad');return;}
+  curTaskCtx={type,id,studentId:s.id};
   const rec=DB.records.filter(r=>r.studentId===s.id&&r.type===type&&r.refId===id).sort((a,b)=>b.createdAt-a.createdAt)[0];
   let body='<div class="hint">发布于 '+fmt(t.createdAt)+' · '+(rec?'<span class="tag green">已完成 '+rec.score+' 分</span>':'<span class="tag orange">待完成</span>')+(rec&&rec.detail?' · '+esc(rec.detail):'')+'</div>';
+  let okText=null, onOk=null;
   if(type==='listen'){
     body+='<div class="transcript" style="margin-top:12px">'+t.text.split(/(?<=[.!?])\s+/).filter(Boolean).map(x=>'<button class="btn btn-soft btn-sm" style="margin:0 4px 6px 0" onclick="speak('+JSON.stringify(esc(x)).replace(/"/g,'&quot;')+')">播放</button> '+esc(x)).join(' ')+'</div>';
+    okText='标记已听读'; onOk=()=>{ addTaskRecord('listen',id,100,'已听读完成'); };
   } else if(type==='shadow'){
-    body+='<div style="margin-top:12px">'+(t.lines||[]).map((l,i)=>'<div class="q-item"><div class="qt">'+(i+1)+'. '+esc(l.en)+' <button class="btn btn-soft btn-sm" onclick="speak('+JSON.stringify(esc(l.en)).replace(/"/g,'&quot;')+')">听原句</button></div><div style="color:var(--muted);font-size:12px">'+esc(l.zh)+'</div></div>').join('')+'</div>';
+    body+='<div class="hint" style="margin-top:12px">逐句跟读，读完后请家长或自己按表现评分。</div><div style="margin-top:10px">'+(t.lines||[]).map((l,i)=>'<div class="q-item"><div class="qt">'+(i+1)+'. '+esc(l.en)+' <button class="btn btn-soft btn-sm" onclick="speak('+JSON.stringify(esc(l.en)).replace(/"/g,'&quot;')+')">听原句</button></div><div style="color:var(--muted);font-size:12px">'+esc(l.zh)+'</div></div>').join('')+'</div>';
+    body+='<div class="field" style="margin-top:12px"><label>跟读评分（0-100，家长可协助）</label><input id="shadow-score" type="number" min="0" max="100" value="85"></div>';
+    okText='提交跟读'; onOk=()=>{ const sc=Math.max(0,Math.min(100,Number($('#shadow-score').value)||0)); addTaskRecord('shadow',id,sc,'跟读自评/家长评'); };
   } else if(type==='dictation'){
-    body+='<div class="hint" style="margin-top:12px">点击播放听写，答案默认隐藏。</div><div style="margin-top:10px">'+(t.items||[]).map((it,i)=>'<div class="q-item"><div class="qt">'+(i+1)+'. <button class="btn btn-soft btn-sm" onclick="speak('+JSON.stringify(esc(it.en)).replace(/"/g,'&quot;')+')">播放</button></div><div id="dict-ans-'+i+'" style="display:none;margin-top:6px"><b>'+esc(it.en)+'</b> <span style="color:var(--muted)">'+esc(it.zh)+'</span></div><button class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="toggleAnswer('+i+')">显示 / 隐藏答案</button></div>').join('')+'</div>';
+    body+='<div class="hint" style="margin-top:12px">点播放听写，在输入框写下听到的英文，提交后自动判分。</div><div style="margin-top:10px">'+(t.items||[]).map((it,i)=>'<div class="q-item"><div class="qt">'+(i+1)+'. <button class="btn btn-soft btn-sm" onclick="speak('+JSON.stringify(esc(it.en)).replace(/"/g,'&quot;')+')">播放</button></div><input id="dict-'+i+'" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;margin-top:8px" placeholder="写下你听到的英文" autocomplete="off"></div>').join('')+'</div>';
+    okText='提交听写'; onOk=()=>submitDictation(t);
   } else {
-    body+='<div class="hint" style="margin-top:12px">以下为题目内容，答案以老师讲评为准。</div><div style="margin-top:10px">'+(t.questions||[]).map((q,i)=>'<div class="q-item"><div class="qt">'+(i+1)+'. '+esc(q.q)+'</div>'+(q.type==='choice'?q.opts.map((o,j)=>'<div>'+String.fromCharCode(65+j)+'. '+esc(o)+'</div>').join(''):'')+'</div>').join('')+'</div>';
+    body+='<div class="hint" style="margin-top:12px">作答后提交，系统自动判分。</div><div style="margin-top:10px">'+(t.questions||[]).map((q,i)=>'<div class="q-item"><div class="qt">'+(i+1)+'. '+esc(q.q)+'</div>'+(q.type==='choice'?q.opts.map((o,j)=>'<label class="opt"><input type="radio" name="pq'+i+'" value="'+j+'"> '+String.fromCharCode(65+j)+'. '+esc(o)+'</label>').join(''):'<input id="pq'+i+'" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:9px;margin-top:8px" placeholder="填写答案" autocomplete="off">')+'</div>').join('')+'</div>';
+    okText='提交答案'; onOk=()=>submitQuiz(type,t);
   }
-  openModal(TYPE_LABEL[type]+' · '+t.title,body,null,'关闭',true);
+  openModal(TYPE_LABEL[type]+' · '+t.title,body,onOk,okText||'关闭',true);
+}
+function addTaskRecord(type,id,score,detail){
+  const s=child();
+  DB.records.push({id:uid(),type,studentId:s.id,refId:id,score,detail:detail||'',createdAt:now()});
+  saveDB(); toast('已提交，得分 '+score,'ok');
+  setTimeout(()=>{ closeModal(); renderPage(); },0);
+}
+function submitDictation(t){
+  let right=0;
+  (t.items||[]).forEach((it,i)=>{
+    const given=(($('#dict-'+i)||{}).value||'').trim().toLowerCase().replace(/[.,!?]/g,'');
+    const ans=String(it.en||'').trim().toLowerCase().replace(/[.,!?]/g,'');
+    if(given&&given===ans) right++;
+  });
+  const total=(t.items||[]).length||1;
+  addTaskRecord('dictation',t.id,Math.round(right/total*100),'听写答对 '+right+'/'+total);
+}
+function submitQuiz(type,t){
+  let right=0;
+  (t.questions||[]).forEach((q,i)=>{
+    const given=q.type==='choice'?String((document.querySelector('input[name="pq'+i+'"]:checked')||{}).value??''):String(($('#pq'+i)||{}).value||'').trim().toLowerCase();
+    const ans=q.type==='choice'?String(q.a):String(q.a||'').trim().toLowerCase();
+    if(given&&given===ans) right++;
+  });
+  const total=(t.questions||[]).length||1;
+  addTaskRecord(type,t.id,Math.round(right/total*100),'答对 '+right+'/'+total);
 }
 function parentOverview(){ const s=child(); const rs=DB.records.filter(r=>r.studentId===s.id); const recent=rs.slice().sort((a,b)=>b.createdAt-a.createdAt).slice(0,5); const tasks=publishedTasksFor(s); const pending=tasks.filter(t=>!t.done);
   $('#content').innerHTML=`<div class="page-head"><div><h3>${esc(s.name)} 的学习概览</h3><p>${esc((DB.classes.find(c=>c.id===s.classId)||{}).name||'')} · 学情与老师发布的任务一目了然</p></div><button class="btn btn-soft" onclick="navigate('parent-report')">查看完整学情报告</button></div>
