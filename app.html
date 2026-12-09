@@ -474,17 +474,75 @@ function playerHTML(m){
   <div class="toolbar"><button class="btn" onclick="playMaterial('${m.id}')">播放全文</button><button class="btn btn-ghost" onclick="stopSpeak()">停止</button><select id="rate-sel" onchange="window.speechRate=Number(this.value)"><option value="0.7">0.7x 慢速</option><option value="0.85">0.85x</option><option value="1" selected>1.0x 正常</option><option value="1.2">1.2x</option></select><label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="show-trans" checked onchange="toggleTrans()" style="width:auto"> 显示原文</label></div>
   <div id="file-audio"></div>
   <div class="transcript" id="transcript">${sents.map((s,i)=>'<span class="sent" id="sent-'+i+'" onclick="speak('+JSON.stringify(esc(s)).replace(/"/g,'&quot;')+')">'+esc(s)+' </span>').join('')}</div>
-  <div class="hint">点击任意句子可单独朗读。若已上传音频文件，将优先播放音频；否则使用浏览器内置英语语音。</div>
-  <div style="margin-top:14px"><button class="btn btn-soft" onclick="assignMaterial('${m.id}')">布置给班级</button> <button class="btn btn-ghost" onclick="recordListen('${m.id}')">登记完成情况</button></div>`;
+  <div class="hint">点击任意句子可单独朗读。若已上传音频文件，将优先播放音频；否则使用浏览器内置英语语音。<b>微信/QQ 内置浏览器不支持朗读</b>，请点右上角「…」用系统浏览器打开，或让老师上传音频文件（推荐，所有设备都能听）。</div>
+  <div style="margin-top:14px"><button class="btn btn-ghost" onclick="attachAudio('${m.id}')">${m.fileId?'更换音频':'上传音频（推荐）'}</button> <button class="btn btn-soft" onclick="assignMaterial('${m.id}')">布置给班级</button> <button class="btn btn-ghost" onclick="recordListen('${m.id}')">登记完成情况</button></div>`;
 }
 window.speechRate=1;
-function speak(text){ stopSpeak(); if(!('speechSynthesis' in window)){toast('当前浏览器不支持语音合成','bad');return;} const u=new SpeechSynthesisUtterance(text); u.lang='en-US'; u.rate=window.speechRate||1; u.onend=()=>document.querySelectorAll('.sent').forEach(s=>s.classList.remove('on')); playingUtter=u; speechSynthesis.speak(u); const idx=[...document.querySelectorAll('.sent')].findIndex(s=>s.textContent.trim()===text.trim()); if(idx>=0) $('#sent-'+idx)?.classList.add('on'); }
-function stopSpeak(){ if('speechSynthesis' in window) speechSynthesis.cancel(); document.querySelectorAll('.sent')?.forEach(s=>s.classList.remove('on')); }
+let ttsUnlocked=false;
+function ttsSupported(){ return 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window; }
+function pickEnglishVoice(){
+  try{
+    const vs=speechSynthesis.getVoices()||[];
+    return vs.find(v=>/^en[-_]/i.test(v.lang)&&/google us english|samantha|daniel|karen|moira|zira|natural/i.test(v.name))
+        || vs.find(v=>/^en[-_]/i.test(v.lang))
+        || null;
+  }catch(e){ return null; }
+}
+function unlockTTS(){
+  if(ttsUnlocked||!ttsSupported()) return;
+  try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); ttsUnlocked=true; }catch(e){}
+}
+function markSentence(text,on){
+  const idx=[...document.querySelectorAll('.sent')].findIndex(s=>s.textContent.trim()===text.trim());
+  if(idx>=0) $('#sent-'+idx)?.classList.toggle('on',on);
+}
+function speakNow(text){
+  const u=new SpeechSynthesisUtterance(text);
+  const v=pickEnglishVoice(); if(v) u.voice=v;
+  u.lang='en-US'; u.rate=window.speechRate||1; u.pitch=1; u.volume=1;
+  playingUtter=u;
+  u.onend=()=>{ markSentence(text,false); playingUtter=null; };
+  u.onerror=()=>{ markSentence(text,false); playingUtter=null; toast('语音播放失败，建议上传音频文件或换用系统浏览器','bad'); };
+  try{ speechSynthesis.speak(u); markSentence(text,true); }
+  catch(e){ toast('语音播放失败，建议上传音频文件','bad'); }
+}
+function speak(text){
+  stopSpeak();
+  if(!ttsSupported()){
+    toast('当前浏览器不支持朗读，请改用系统浏览器（Safari/Chrome）或上传音频文件','bad');
+    return;
+  }
+  unlockTTS();
+  const voices=speechSynthesis.getVoices();
+  if(voices&&voices.length){ speakNow(text); return; }
+  // voices 尚未就绪：等待加载，最多等 2 秒
+  let done=false;
+  const go=()=>{ if(done)return; done=true; speakNow(text); };
+  speechSynthesis.onvoiceschanged=go;
+  setTimeout(()=>{ if(!done){ done=true; try{speechSynthesis.speak(new SpeechSynthesisUtterance(text));markSentence(text,true);}catch(e){toast('语音加载失败，请上传音频文件或换浏览器','bad');} } },2000);
+}
+function stopSpeak(){ if(ttsSupported()) try{speechSynthesis.cancel();}catch(e){} document.querySelectorAll('.sent')?.forEach(s=>s.classList.remove('on')); playingUtter=null; }
 function playMaterial(id){ const m=DB.materials.find(x=>x.id===id); if(!m)return; if(m.fileId){ idbGet(m.fileId).then(f=>{ if(f){ const a=new Audio(URL.createObjectURL(f.blob)); a.playbackRate=window.speechRate||1; a.play(); return; } speak(m.text); }); } else speak(m.text); }
 function toggleTrans(){ $('#transcript').style.visibility=$('#show-trans').checked?'visible':'hidden'; }
 function openMaterial(id){ curMaterialId=id; renderListenPage(); const m=DB.materials.find(x=>x.id===id); if(m&&m.fileId){ idbGet(m.fileId).then(f=>{ if(f&&$('#file-audio')) $('#file-audio').innerHTML='<audio controls style="width:100%;margin-bottom:12px" src="'+URL.createObjectURL(f.blob)+'"></audio>'; }); } }
 function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModal(id?'编辑听读材料':'新增听读材料',`<div class="field"><label>标题</label><input id="f-title" value="${esc(m.title)}"></div><div class="field"><label>年级</label><input id="f-grade" value="${esc(m.grade||'三年级')}"></div><div class="field"><label>类型</label><select id="f-type"><option value="listen" ${m.type==='listen'?'selected':''}>听读</option><option value="read" ${m.type==='read'?'selected':''}>阅读</option></select></div><div class="field"><label>正文（英文）</label><textarea id="f-text" rows="7" placeholder="粘贴英文短文，系统会按句号/问号自动分句">${esc(m.text)}</textarea></div><div class="field"><label>配套音频（可选）</label><input id="f-file" type="file" accept="audio/*"></div>`,()=>{ const title=$('#f-title').value.trim(), text=$('#f-text').value.trim(); if(!title||!text){toast('标题和正文必填','bad');return false;} const target=id?m:{id:uid()}; Object.assign(target,{title,grade:$('#f-grade').value.trim(),type:$('#f-type').value,text,createdAt:target.createdAt||now()}); if(!id)DB.materials.push(target); const f=$('#f-file').files[0]; if(f) idbPut(f).then(()=>{}).catch(()=>toast('音频保存失败（浏览器存储限制）','bad')); saveDB(); renderPage(); toast('已保存','ok'); }); }
 function delMaterial(id){ if(!confirm('确定删除该材料？'))return; DB.materials=DB.materials.filter(x=>x.id!==id); if(curMaterialId===id)curMaterialId=null; saveDB(); renderPage(); }
+function attachAudio(id){
+  const m=DB.materials.find(x=>x.id===id); if(!m)return;
+  const i=$('#global-file'); i.value=''; i.accept='audio/*';
+  i.onchange=async()=>{
+    const f=i.files[0]; if(!f)return;
+    if(f.size>30*1024*1024){toast('音频文件请勿超过 30MB','bad');return;}
+    toast('正在保存音频…','ok');
+    try{
+      const aid=uid(); await idbPut(f,aid);
+      m.fileId=aid; m.audioName=f.name;
+      saveDB(); toast('音频已保存，所有设备播放时都会优先使用它','ok');
+      renderPage();
+    }catch(e){ toast('音频保存失败：浏览器存储空间不足','bad'); }
+  };
+  i.click();
+}
 function assignMaterial(id){ const m=DB.materials.find(x=>x.id===id); openModal('布置给班级 · '+m.title,`<div class="field"><label>选择班级（可多选）</label>${DB.classes.map(c=>'<label style="display:block;padding:6px 0"><input type="checkbox" class="assign-cls" value="'+c.id+'" '+((m.classIds||[]).includes(c.id)?'checked':'')+'> '+esc(c.name)+'（'+DB.students.filter(s=>s.classId===c.id).length+'人）</label>').join('')}</div>`,()=>{ m.classIds=[...document.querySelectorAll('.assign-cls:checked')].map(x=>x.value); saveDB(); toast('布置已保存，家长端可查看','ok'); }); }
 function recordListen(id){ openModal('登记听读完成情况',`<div class="field"><label>学员</label><select id="f-student">${DB.students.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')}</select></div><div class="field"><label>得分（0-100）</label><input id="f-score" type="number" min="0" max="100" value="85"></div>`,()=>{ DB.records.push({id:uid(),type:'listen',studentId:$('#f-student').value,refId:id,score:Number($('#f-score').value)||0,detail:'教师登记',createdAt:now()}); saveDB(); toast('已登记','ok'); }); }
 
