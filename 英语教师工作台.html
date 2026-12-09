@@ -467,6 +467,17 @@ function renderListenPage(){
     <div class="card"><h4>材料列表</h4>${DB.materials.map(x=>'<div class="list-row"><div class="grow"><div class="title">'+esc(x.title)+'</div><div class="desc">'+esc(x.grade)+' · '+(x.type==='listen'?'听读':'阅读')+' · '+fmt(x.createdAt)+'</div></div><div class="actions"><button class="btn btn-soft btn-sm" onclick="openMaterial(\''+x.id+'\')">打开</button><button class="btn btn-ghost btn-sm" onclick="editMaterial(\''+x.id+'\')">编辑</button><button class="btn btn-ghost btn-sm" onclick="delMaterial(\''+x.id+'\')">删除</button></div></div>').join('')||'<div class="empty">暂无听读材料</div>'}</div>
     <div class="card"><h4>听读播放器</h4>${m?playerHTML(m):'<div class="empty">从左侧选择一份材料开始听读</div>'}</div>
   </div>`;
+  if(m) fillAudio(m);
+}
+function fillAudio(m){
+  if(!m||!m.fileId) return;
+  const box=$('#file-audio'); if(!box) return;
+  box.innerHTML='<div style="color:var(--muted);font-size:12px;margin-bottom:6px">正在载入音频…</div>';
+  idbGet(m.fileId).then(f=>{
+    if(!box) return;
+    if(f){ box.innerHTML='<audio controls style="width:100%;margin-bottom:12px" src="'+URL.createObjectURL(f.blob)+'"></audio><div style="color:var(--ok);font-size:12px;margin:-6px 0 10px">✓ 已加载配套音频：'+esc(m.audioName||'音频文件')+'</div>'; }
+    else { box.innerHTML='<div style="color:var(--warn);font-size:12px;margin-bottom:10px">音频文件在本设备不存在，点右侧「上传音频」重新上传，或用浏览器的语音朗读。</div>'; }
+  });
 }
 function playerHTML(m){
   const sents=m.text.split(/(?<=[.!?])\s+/).filter(Boolean);
@@ -524,8 +535,8 @@ function speak(text){
 function stopSpeak(){ if(ttsSupported()) try{speechSynthesis.cancel();}catch(e){} document.querySelectorAll('.sent')?.forEach(s=>s.classList.remove('on')); playingUtter=null; }
 function playMaterial(id){ const m=DB.materials.find(x=>x.id===id); if(!m)return; if(m.fileId){ idbGet(m.fileId).then(f=>{ if(f){ const a=new Audio(URL.createObjectURL(f.blob)); a.playbackRate=window.speechRate||1; a.play(); return; } speak(m.text); }); } else speak(m.text); }
 function toggleTrans(){ $('#transcript').style.visibility=$('#show-trans').checked?'visible':'hidden'; }
-function openMaterial(id){ curMaterialId=id; renderListenPage(); const m=DB.materials.find(x=>x.id===id); if(m&&m.fileId){ idbGet(m.fileId).then(f=>{ if(f&&$('#file-audio')) $('#file-audio').innerHTML='<audio controls style="width:100%;margin-bottom:12px" src="'+URL.createObjectURL(f.blob)+'"></audio>'; }); } }
-function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModal(id?'编辑听读材料':'新增听读材料',`<div class="field"><label>标题</label><input id="f-title" value="${esc(m.title)}"></div><div class="field"><label>年级</label><input id="f-grade" value="${esc(m.grade||'三年级')}"></div><div class="field"><label>类型</label><select id="f-type"><option value="listen" ${m.type==='listen'?'selected':''}>听读</option><option value="read" ${m.type==='read'?'selected':''}>阅读</option></select></div><div class="field"><label>正文（英文）</label><textarea id="f-text" rows="7" placeholder="粘贴英文短文，系统会按句号/问号自动分句">${esc(m.text)}</textarea></div><div class="field"><label>配套音频（可选）</label><input id="f-file" type="file" accept="audio/*"></div>`,()=>{ const title=$('#f-title').value.trim(), text=$('#f-text').value.trim(); if(!title||!text){toast('标题和正文必填','bad');return false;} const target=id?m:{id:uid()}; Object.assign(target,{title,grade:$('#f-grade').value.trim(),type:$('#f-type').value,text,createdAt:target.createdAt||now()}); if(!id)DB.materials.push(target); const f=$('#f-file').files[0]; if(f) idbPut(f).then(()=>{}).catch(()=>toast('音频保存失败（浏览器存储限制）','bad')); saveDB(); renderPage(); toast('已保存','ok'); }); }
+function openMaterial(id){ curMaterialId=id; renderListenPage(); }
+function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModal(id?'编辑听读材料':'新增听读材料',`<div class="field"><label>标题</label><input id="f-title" value="${esc(m.title)}"></div><div class="field"><label>年级</label><input id="f-grade" value="${esc(m.grade||'三年级')}"></div><div class="field"><label>类型</label><select id="f-type"><option value="listen" ${m.type==='listen'?'selected':''}>听读</option><option value="read" ${m.type==='read'?'selected':''}>阅读</option></select></div><div class="field"><label>正文（英文）</label><textarea id="f-text" rows="7" placeholder="粘贴英文短文，系统会按句号/问号自动分句">${esc(m.text)}</textarea></div><div class="field"><label>配套音频（可选）</label><input id="f-file" type="file" accept="audio/*"></div>`,()=>{ const title=$('#f-title').value.trim(), text=$('#f-text').value.trim(); if(!title||!text){toast('标题和正文必填','bad');return false;} const target=id?m:{id:uid()}; Object.assign(target,{title,grade:$('#f-grade').value.trim(),type:$('#f-type').value,text,createdAt:target.createdAt||now()}); if(!id)DB.materials.push(target); const f=$('#f-file').files[0]; if(f){ const aid=uid(); idbPut(f,aid).then(()=>{ target.fileId=aid; target.audioName=f.name; saveDB(); renderPage(); }).catch(()=>toast('音频保存失败（浏览器存储限制）','bad')); } saveDB(); renderPage(); toast('已保存','ok'); }); }
 function delMaterial(id){ if(!confirm('确定删除该材料？'))return; DB.materials=DB.materials.filter(x=>x.id!==id); if(curMaterialId===id)curMaterialId=null; saveDB(); renderPage(); }
 function attachAudio(id){
   const m=DB.materials.find(x=>x.id===id); if(!m)return;
@@ -537,8 +548,8 @@ function attachAudio(id){
     try{
       const aid=uid(); await idbPut(f,aid);
       m.fileId=aid; m.audioName=f.name;
-      saveDB(); toast('音频已保存，所有设备播放时都会优先使用它','ok');
-      renderPage();
+      saveDB(); toast('音频已保存，本设备播放时会优先使用它','ok');
+      openMaterial(id);
     }catch(e){ toast('音频保存失败：浏览器存储空间不足','bad'); }
   };
   i.click();
