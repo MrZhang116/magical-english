@@ -136,6 +136,57 @@ tbody tr:hover{background:#f6fbf8}
 .scores{display:flex;gap:14px;flex-wrap:wrap}
 .scores div{flex:1;min-width:110px;background:#f1f8f4;border-radius:10px;padding:10px 12px}
 .scores b{display:block;font-size:20px;color:var(--brand)}
+/* ---------- mobile (<=768px) ---------- */
+@media(max-width:768px){
+  body{font-size:14px}
+  #shell{display:block}
+  .sidebar{position:sticky;top:0;width:100%;height:auto;border-right:0;border-bottom:1px solid var(--line);z-index:30;box-shadow:0 2px 10px rgba(21,78,62,.06)}
+  .side-brand{padding:10px 14px;border-bottom:1px solid var(--line)}
+  .side-logo{width:30px;height:30px;font-size:13px;border-radius:8px}
+  .side-brand strong{font-size:14px}
+  .side-foot{display:none}
+  .nav{display:flex;gap:6px;padding:8px 10px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav-group{display:none}
+  .nav-item{width:auto;flex:none;display:inline-flex;padding:9px 13px;min-height:44px;margin:0;font-size:13px;border:1px solid var(--line);background:#fff}
+  .nav-item.active{border-color:var(--brand)}
+  .nav-dot{width:7px;height:7px}
+  .topbar{height:auto;min-height:54px;padding:10px 14px;gap:8px}
+  .topbar h2{font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .topbar-right{gap:8px;flex:none}
+  .role-pill{display:none}
+  .avatar{width:30px;height:30px}
+  .content{padding:14px 12px 70px}
+  .card{padding:14px;border-radius:12px}
+  .card h4{font-size:14px}
+  .page-head h3{font-size:17px}
+  .stat{padding:13px}
+  .stat .value{font-size:23px}
+  .g4,.g3,.g2{grid-template-columns:repeat(2,1fr)}
+  .toolbar{gap:8px}
+  .toolbar select,.toolbar input{flex:1;min-width:120px;font-size:16px;padding:9px 10px}
+  .field input,.field select,.field textarea{font-size:16px;padding:11px 12px}
+  .btn{min-height:44px;padding:10px 16px;font-size:14px}
+  .btn-sm{min-height:36px;padding:7px 12px;font-size:13px}
+  .list-row{flex-wrap:wrap}
+  .list-row .actions{width:100%}
+  .actions .btn{flex:1}
+  table{font-size:12px;display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap}
+  th,td{padding:9px 10px}
+  .modal{border-radius:14px}
+  .modal-body{padding:16px}
+  .modal-head,.modal-foot{padding:14px 16px}
+  .modal-foot .btn{flex:1}
+  .scores div{min-width:calc(50% - 7px)}
+  .chart-bars{height:130px}
+  #toast-box{left:12px;right:12px;top:12px}
+  .toast{max-width:none}
+}
+@media(max-width:420px){
+  .g4,.g3,.g2{grid-template-columns:1fr}
+  .login-head{padding:24px 22px 6px}
+  .login-body{padding:18px 22px 26px}
+}
 @media print{.sidebar,.topbar,.toolbar,.no-print{display:none!important}.content{padding:0}.card{box-shadow:none;border:0;padding:10px 0}body{background:#fff}}
 </style>
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
@@ -161,7 +212,7 @@ tbody tr:hover{background:#f6fbf8}
 
 <div data-page-node-id="iihBHgeCEA1gI8BWCQFe7z" id="shell" class="hidden">
   <aside data-page-node-id="g8WFGsr5ACPCgwaGb3kVnD" class="sidebar">
-    <div data-page-node-id="2QpJGhSZJwT3Cd0ADsaHfe" class="side-brand"><div data-page-node-id="Ud8YeJigAPx6IbFMTbKqDZ" class="side-logo">EN</div><div data-page-node-id="aV1IruuSZdiKwDfLqqCkFa"><strong data-page-node-id="DEA0kCaILYJH8aEZF8C8YC">Magical English</strong><small data-page-node-id="OxRl20BfFxKXjSjCZ6fPpC" id="school-name">启航英语培训</small></div></div>
+    <div data-page-node-id="2QpJGhSZJwT3Cd0ADsaHfe" class="side-brand"><div data-page-node-id="Ud8YeJigAPx6IbFMTbKqDZ" class="side-logo">EN</div><div data-page-node-id="aV1IruuSZdiKwDfLqqCkFa"><strong data-page-node-id="DEA0kCaILYJH8aEZF8C8YC">Magical English</strong><small data-page-node-id="OxRl20BfFxKXjSjCZ6fPpC" id="school-name" style="display:none"></small></div></div>
     <nav data-page-node-id="DxAhvjro3K4XAgzoRiLnau" class="nav" id="nav"></nav>
     <div data-page-node-id="KZj2GkYpagkYu1FuM7Co4G" class="side-foot">单机版 · 数据保存在本机浏览器<br data-page-node-id="SFp2haF0swmgd91xT1IUhn">请勿用于生产环境账号体系</div>
   </aside>
@@ -285,7 +336,7 @@ function saveDB(){ try{ localStorage.setItem(KEY,JSON.stringify(DB)); }catch(e){
 function pickRole(r){ DEMO_ROLE=r; document.querySelectorAll('.role-tab').forEach(t=>t.classList.toggle('active',t.dataset.role===r)); const tips={admin:'演示账号：<b>admin / 123456</b><br>管理班级、账号、数据备份与恢复',teacher:'演示账号：<b>teacher / 123456</b>（李老师：teacher2）<br>听读、跟读、听写、周周练、测试、学生学情、资料库',parent:'演示账号：<b>parent / 123456</b>（另一位家长：parent2）<br>查看孩子学情与老师发布的任务（含听写）'}; $('#demo-tip').innerHTML=tips[r]; }
 function doLogin(){ const u=$('#login-user').value.trim(), p=$('#login-pass').value.trim(); const user=DB.users.find(x=>x.username===u && x.password===p && x.role===DEMO_ROLE); if(!user){ toast('账号或密码错误，或角色不匹配','bad'); return; } SESSION=user; localStorage.setItem(KEY+'_session',user.id); enterApp(); toast('欢迎回来，'+user.name,'ok'); }
 function doLogout(){ SESSION=null; localStorage.removeItem(KEY+'_session'); $('#shell').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#login-user').value=''; $('#login-pass').value=''; }
-function enterApp(){ $('#login').classList.add('hidden'); $('#shell').classList.remove('hidden'); $('#school-name').textContent=DB.school; $('#role-pill').textContent=({admin:'管理员',teacher:'教师',parent:'家长'})[SESSION.role]; $('#avatar').textContent=SESSION.name.slice(0,1); renderNav(); const first=navItems(SESSION.role)[0]; navigate(first.id); }
+function enterApp(){ $('#login').classList.add('hidden'); $('#shell').classList.remove('hidden'); $('#role-pill').textContent=({admin:'管理员',teacher:'教师',parent:'家长'})[SESSION.role]; $('#avatar').textContent=SESSION.name.slice(0,1); renderNav(); const first=navItems(SESSION.role)[0]; navigate(first.id); }
 function navItems(role){
   if(role==='admin') return [{id:'admin-overview',name:'管理概览'},{id:'admin-classes',name:'班级管理'},{id:'admin-users',name:'账号管理'},{id:'admin-data',name:'数据管理'}];
   if(role==='parent') return [{id:'parent-overview',name:'孩子概览'},{id:'parent-tasks',name:'老师发布的任务'},{id:'parent-records',name:'学习记录'},{id:'parent-report',name:'学情报告'}];
