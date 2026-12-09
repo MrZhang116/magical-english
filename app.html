@@ -272,7 +272,7 @@ $('#modal-mask').addEventListener('click', e => { if(e.target.id==='modal-mask')
 
 /* ---------- IndexedDB for uploads ---------- */
 function initIDB(){ return new Promise(res=>{ if(!window.indexedDB){res();return;} try{ const r=indexedDB.open('en_workbench_files',1); r.onupgradeneeded=()=>{ r.result.createObjectStore('files',{keyPath:'id'}); }; r.onsuccess=()=>{ IDB=r.result; res(); }; r.onerror=()=>res(); }catch(e){res();} }); }
-function idbPut(file){ return new Promise((res,rej)=>{ if(!IDB){rej(new Error('no idb'));return;} const t=IDB.transaction('files','readwrite'); t.objectStore('files').put({id:uid(),name:file.name,type:file.type,size:file.size,blob:file,createdAt:now()}); t.oncomplete=()=>res(); t.onerror=()=>rej(); }); }
+function idbPut(file,id){ return new Promise((res,rej)=>{ if(!IDB){rej(new Error('no idb'));return;} const t=IDB.transaction('files','readwrite'); t.objectStore('files').put({id:id||uid(),name:file.name,type:file.type,size:file.size,blob:file,createdAt:now()}); t.oncomplete=()=>res(); t.onerror=()=>rej(t.error||new Error('IndexedDB 写入失败')); }); }
 function idbAll(){ return new Promise(res=>{ if(!IDB) return res([]); const r=IDB.transaction('files').objectStore('files').getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>res([]); }); }
 function idbGet(id){ return new Promise(res=>{ if(!IDB) return res(null); const r=IDB.transaction('files').objectStore('files').get(id); r.onsuccess=()=>res(r.result||null); r.onerror=()=>res(null); }); }
 function idbDel(id){ return new Promise(res=>{ if(!IDB) return res(); const t=IDB.transaction('files','readwrite'); t.objectStore('files').delete(id); t.oncomplete=()=>res(); }); }
@@ -546,13 +546,21 @@ function attachAudio(id){
     if(f.size>30*1024*1024){toast('音频文件请勿超过 30MB','bad');return;}
     toast('正在保存音频…','ok');
     try{
+      if(!IDB) await initIDB();
       const aid=uid(); await idbPut(f,aid);
       m.fileId=aid; m.audioName=f.name;
       saveDB(); toast('音频已保存，本设备播放时会优先使用它','ok');
       curMaterialId=id;
       if(PAGE!=='teacher-listen') navigate('teacher-listen');
       else renderListenPage();
-    }catch(e){ toast('音频保存失败：浏览器存储空间不足','bad'); }
+    }catch(e){
+      const en=(e&&e.name)||'';
+      let msg='未知错误';
+      if(en==='QuotaExceededError') msg='浏览器存储空间不足，请换更小的音频或清理浏览器数据';
+      else if(e&&e.message==='no idb') msg='浏览器未启用本地存储（勿用无痕模式，且需通过 http:// 地址访问）';
+      else if(e&&e.message) msg=e.message;
+      toast('音频保存失败：'+msg,'bad');
+    }
   };
   i.click();
 }
