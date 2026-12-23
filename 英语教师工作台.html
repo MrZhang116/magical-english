@@ -294,7 +294,8 @@ function seedDB(){
     {id:'m1',title:'My School Day',grade:'三年级',type:'listen',text:'I get up at seven o\'clock. I go to school at seven thirty. My favourite subject is English. I like reading books in the library.',classIds:['c1'],createdAt:now()-86400000*9},
     {id:'m2',title:'At the Zoo',grade:'三年级',type:'listen',text:'Look at the monkey. It is climbing the tree. The elephant is big and strong. The panda is eating bamboo. They are all very cute.',classIds:['c1','c2'],createdAt:now()-86400000*7},
     {id:'m3',title:'Seasons and Weather',grade:'四年级',type:'read',text:'There are four seasons in a year. Spring is warm and green. Summer is hot and sunny. Autumn is cool and golden. Winter is cold and white.',classIds:['c2'],createdAt:now()-86400000*4},
-    {id:'m4',title:'A Trip to Beijing',grade:'五年级',type:'listen',text:'Last summer, I went to Beijing with my parents. We visited the Great Wall. It was very long and amazing. We also ate Beijing duck.',classIds:['c3'],createdAt:now()-86400000*2}
+    {id:'m4',title:'A Trip to Beijing',grade:'五年级',type:'listen',text:'Last summer, I went to Beijing with my parents. We visited the Great Wall. It was very long and amazing. We also ate Beijing duck.',classIds:['c3'],createdAt:now()-86400000*2},
+  {id:'m5',title:'三年级期末听力（人教PEP）',grade:'三年级',type:'listen',text:'人教PEP版三年级英语下册期末达标检测卷听力。点击上方播放器或「播放全文」收听配套音频。',audioUrl:'https://mrzhang116.github.io/magical-english/audio/pep3-final-listening.mp3',audioName:'三年级期末听力.mp3',classIds:['c1'],createdAt:now()-86400000}
   ];
   const scenes=[
     {id:'sc1',title:'问候与自我介绍',grade:'三年级',lines:[{en:'Good morning! How are you?',zh:'早上好！你好吗？'},{en:'I am fine, thank you.',zh:'我很好，谢谢。'},{en:'My name is Lily. Nice to meet you.',zh:'我叫莉莉，很高兴认识你。'}],classIds:['c1'],createdAt:now()-86400000*8},
@@ -329,7 +330,7 @@ function seedDB(){
 
 /* ---------- persistence ---------- */
 function loadDB(){ try{ const raw=localStorage.getItem(KEY); if(raw){ DB=JSON.parse(raw); migrateDB(); return; } }catch(e){} DB=seedDB(); saveDB(); }
-function migrateDB(){ DB.dictations=DB.dictations||[]; ['materials','scenes','weekly','tests'].forEach(k=>{ (DB[k]||[]).forEach(x=>{ if(!x.classIds) x.classIds=[]; }); }); saveDB(); }
+function migrateDB(){ DB.dictations=DB.dictations||[]; ['materials','scenes','weekly','tests'].forEach(k=>{ (DB[k]||[]).forEach(x=>{ if(!x.classIds) x.classIds=[]; }); }); if(!DB._pepAudioSeeded){ DB._pepAudioSeeded=true; if(!(DB.materials||[]).some(x=>x.id==='m5')){ DB.materials=DB.materials||[]; DB.materials.push({id:'m5',title:'三年级期末听力（人教PEP）',grade:'三年级',type:'listen',text:'人教PEP版三年级英语下册期末达标检测卷听力。点击上方播放器或「播放全文」收听配套音频。',audioUrl:'https://mrzhang116.github.io/magical-english/audio/pep3-final-listening.mp3',audioName:'三年级期末听力.mp3',classIds:['c1'],createdAt:now()-86400000}); } } saveDB(); }
 function saveDB(){ try{ localStorage.setItem(KEY,JSON.stringify(DB)); }catch(e){ toast('本地存储写入失败','bad'); } }
 
 /* ---------- auth ---------- */
