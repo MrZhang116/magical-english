@@ -545,14 +545,17 @@ function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModa
 function delMaterial(id){ if(!confirm('确定删除该材料？'))return; DB.materials=DB.materials.filter(x=>x.id!==id); if(curMaterialId===id)curMaterialId=null; saveDB(); renderPage(); }
 function setAudioUrl(id){
   const m=DB.materials.find(x=>x.id===id); if(!m)return;
-  const url=prompt('请输入公网可访问的音频地址（mp3/m4a/wav 等，所有设备都能播放）。\n留空并确定可清除公网链接：\n\n示例：https://mrzhang116.github.io/magical-english/audio/m1.mp3', m.audioUrl||'');
-  if(url===null) return;
-  const v=url.trim();
-  if(v && !/^https?:\/\//i.test(v)){ toast('请输入以 http:// 或 https:// 开头的完整链接','bad'); return; }
-  if(v){ m.audioUrl=v; if(!m.audioName) m.audioName='在线音频'; }
-  else delete m.audioUrl;
-  saveDB(); toast(v?'公网音频已设置，所有设备打开链接都能播放':'已清除公网音频链接','ok');
-  renderListenPage();
+  openModal('设置公网音频链接 · '+m.title,
+    '<div class="field"><label>公网音频地址（留空并保存可清除）</label><input id="f-audio-url" value="'+esc(m.audioUrl||'')+'" placeholder="https://mrzhang116.github.io/magical-english/audio/m1.mp3"></div>'+
+    '<div class="hint">填入直达音频文件（mp3/m4a/wav）的公网链接，所有设备打开工作台都能播放，微信里也能听。音频需先上传到公网空间或仓库 audio/ 目录。</div>',
+    ()=>{
+      const v=($('#f-audio-url').value||'').trim();
+      if(v && !/^https?:\/\//i.test(v)){ toast('请输入以 http:// 或 https:// 开头的完整链接','bad'); return false; }
+      if(v){ m.audioUrl=v; if(!m.audioName) m.audioName='在线音频'; }
+      else delete m.audioUrl;
+      saveDB(); toast(v?'公网音频已设置，所有设备打开链接都能播放':'已清除公网音频链接','ok');
+      renderListenPage();
+    },'保存');
 }
 function attachAudio(id){
   const m=DB.materials.find(x=>x.id===id); if(!m)return;
