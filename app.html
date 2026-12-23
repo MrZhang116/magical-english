@@ -747,8 +747,16 @@ function taskDetail(type,id){
   let body='<div class="hint">发布于 '+fmt(t.createdAt)+' · '+(rec?'<span class="tag green">已完成 '+rec.score+' 分</span>':'<span class="tag orange">待完成</span>')+(rec&&rec.detail?' · '+esc(rec.detail):'')+'</div>';
   let okText=null, onOk=null;
   if(type==='listen'){
-    body+='<div class="transcript" style="margin-top:12px">'+t.text.split(/(?<=[.!?])\s+/).filter(Boolean).map(x=>'<button class="btn btn-soft btn-sm" style="margin:0 4px 6px 0" onclick="speak('+JSON.stringify(esc(x)).replace(/"/g,'&quot;')+')">播放</button> '+esc(x)).join(' ')+'</div>';
-    okText='标记已听读'; onOk=()=>{ addTaskRecord('listen',id,100,'已听读完成'); };
+    if(t.audioUrl){
+      body+='<div style="margin-top:12px"><div style="font-size:13px;margin-bottom:6px;color:var(--muted)">配套音频（手机、微信均可播放）</div>'
+        +'<audio controls style="width:100%" src="'+esc(t.audioUrl)+'"></audio>'
+        +'<div style="margin-top:8px"><button class="btn btn-ghost btn-sm" onclick="stopSpeak()">停止</button></div></div>';
+    } else if(t.fileId){
+      body+='<div id="task-audio-box" style="margin-top:12px">正在载入本设备音频…</div>';
+      setTimeout(()=>{ const box=$('#task-audio-box'); if(!box)return; idbGet(t.fileId).then(f=>{ if(!box)return; if(f) box.innerHTML='<audio controls style="width:100%" src="'+URL.createObjectURL(f.blob)+'"></audio><div style="margin-top:8px"><button class="btn btn-ghost btn-sm" onclick="stopSpeak()">停止</button></div>'; else box.innerHTML='<div class="hint">本设备无此音频，请让老师在听读资源里设置公网音频链接。</div>'; }); },0);
+    }
+    body+='<div class="transcript" style="margin-top:12px">'+t.text.split(/(?<=[.!?])\s+/).filter(Boolean).map(x=>'<button class="btn btn-soft btn-sm" style="margin:0 4px 6px 0" onclick="speak('+JSON.stringify(esc(x)).replace(/"/g,'&quot;')+')">朗读</button> '+esc(x)).join(' ')+'</div>';
+    okText='标记已听读'; onOk=()=>{ stopSpeak(); addTaskRecord('listen',id,100,'已听读完成'); };
   } else if(type==='shadow'){
     body+='<div class="hint" style="margin-top:12px">逐句跟读，读完后请家长或自己按表现评分。</div><div style="margin-top:10px">'+(t.lines||[]).map((l,i)=>'<div class="q-item"><div class="qt">'+(i+1)+'. '+esc(l.en)+' <button class="btn btn-soft btn-sm" onclick="speak('+JSON.stringify(esc(l.en)).replace(/"/g,'&quot;')+')">听原句</button></div><div style="color:var(--muted);font-size:12px">'+esc(l.zh)+'</div></div>').join('')+'</div>';
     body+='<div class="field" style="margin-top:12px"><label>跟读评分（0-100，家长可协助）</label><input id="shadow-score" type="number" min="0" max="100" value="85"></div>';
