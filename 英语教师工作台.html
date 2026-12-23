@@ -459,7 +459,7 @@ function teacherOverview(){
 }
 
 /* ---------- 听读 ---------- */
-let playingUtter=null, curMaterialId=null;
+let playingUtter=null, curMaterialId=null, curAudio=null;
 function teacherListen(){ renderListenPage(); }
 function renderListenPage(){
   const m=DB.materials.find(x=>x.id===curMaterialId);
@@ -538,8 +538,20 @@ function speak(text){
   speechSynthesis.onvoiceschanged=go;
   setTimeout(()=>{ if(!done){ done=true; try{speechSynthesis.speak(new SpeechSynthesisUtterance(text));markSentence(text,true);}catch(e){toast('语音加载失败，请上传音频文件或换浏览器','bad');} } },2000);
 }
-function stopSpeak(){ if(ttsSupported()) try{speechSynthesis.cancel();}catch(e){} document.querySelectorAll('.sent')?.forEach(s=>s.classList.remove('on')); playingUtter=null; }
-function playMaterial(id){ const m=DB.materials.find(x=>x.id===id); if(!m)return; if(m.audioUrl){ const a=new Audio(m.audioUrl); a.playbackRate=window.speechRate||1; a.play().catch(()=>speak(m.text)); return; } if(m.fileId){ idbGet(m.fileId).then(f=>{ if(f){ const a=new Audio(URL.createObjectURL(f.blob)); a.playbackRate=window.speechRate||1; a.play(); return; } speak(m.text); }); } else speak(m.text); }
+function stopSpeak(){
+  if(ttsSupported()) try{speechSynthesis.cancel();}catch(e){}
+  if(curAudio){ try{curAudio.pause();curAudio.currentTime=0;}catch(e){} curAudio=null; }
+  document.querySelectorAll('audio').forEach(a=>{ try{a.pause();a.currentTime=0;}catch(e){} });
+  document.querySelectorAll('.sent')?.forEach(s=>s.classList.remove('on'));
+  playingUtter=null;
+}
+function playMaterial(id){
+  const m=DB.materials.find(x=>x.id===id); if(!m)return;
+  stopSpeak();
+  if(m.audioUrl){ const a=new Audio(m.audioUrl); curAudio=a; a.playbackRate=window.speechRate||1; a.play().catch(()=>speak(m.text)); return; }
+  if(m.fileId){ idbGet(m.fileId).then(f=>{ if(f){ const a=new Audio(URL.createObjectURL(f.blob)); curAudio=a; a.playbackRate=window.speechRate||1; a.play(); return; } speak(m.text); }); }
+  else speak(m.text);
+}
 function toggleTrans(){ $('#transcript').style.visibility=$('#show-trans').checked?'visible':'hidden'; }
 function openMaterial(id){ curMaterialId=id; renderListenPage(); }
 function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModal(id?'编辑听读材料':'新增听读材料',`<div class="field"><label>标题</label><input id="f-title" value="${esc(m.title)}"></div><div class="field"><label>年级</label><input id="f-grade" value="${esc(m.grade||'三年级')}"></div><div class="field"><label>类型</label><select id="f-type"><option value="listen" ${m.type==='listen'?'selected':''}>听读</option><option value="read" ${m.type==='read'?'selected':''}>阅读</option></select></div><div class="field"><label>正文（英文）</label><textarea id="f-text" rows="7" placeholder="粘贴英文短文，系统会按句号/问号自动分句">${esc(m.text)}</textarea></div><div class="hint">音频请在保存后，用播放器下方的「上传音频」按钮添加。</div>`,()=>{ const title=$('#f-title').value.trim(), text=$('#f-text').value.trim(); if(!title||!text){toast('标题和正文必填','bad');return false;} const target=id?m:{id:uid()}; Object.assign(target,{title,grade:$('#f-grade').value.trim(),type:$('#f-type').value,text,createdAt:target.createdAt||now()}); if(!id)DB.materials.push(target); saveDB(); renderPage(); if(!id) openMaterial(target.id); toast('已保存','ok'); }); }
