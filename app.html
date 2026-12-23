@@ -470,13 +470,18 @@ function renderListenPage(){
   if(m) fillAudio(m);
 }
 function fillAudio(m){
-  if(!m||!m.fileId) return;
+  if(!m) return;
   const box=$('#file-audio'); if(!box) return;
+  if(m.audioUrl){
+    box.innerHTML='<audio controls style="width:100%;margin-bottom:12px" src="'+esc(m.audioUrl)+'"></audio><div style="color:var(--ok);font-size:12px;margin:-6px 0 10px">✓ 公网音频：'+esc(m.audioName||'在线音频')+'（所有设备可播放）</div>';
+    return;
+  }
+  if(!m.fileId){ box.innerHTML='<div style="color:var(--warn);font-size:12px;margin-bottom:10px">尚未配置音频，可点「设置公网音频链接」让所有设备都能听，或「上传本设备音频」。</div>'; return; }
   box.innerHTML='<div style="color:var(--muted);font-size:12px;margin-bottom:6px">正在载入音频…</div>';
   idbGet(m.fileId).then(f=>{
     if(!box) return;
-    if(f){ box.innerHTML='<audio controls style="width:100%;margin-bottom:12px" src="'+URL.createObjectURL(f.blob)+'"></audio><div style="color:var(--ok);font-size:12px;margin:-6px 0 10px">✓ 已加载配套音频：'+esc(m.audioName||'音频文件')+'</div>'; }
-    else { box.innerHTML='<div style="color:var(--warn);font-size:12px;margin-bottom:10px">音频文件在本设备不存在，点右侧「上传音频」重新上传，或用浏览器的语音朗读。</div>'; }
+    if(f){ box.innerHTML='<audio controls style="width:100%;margin-bottom:12px" src="'+URL.createObjectURL(f.blob)+'"></audio><div style="color:var(--ok);font-size:12px;margin:-6px 0 10px">✓ 已加载本设备音频：'+esc(m.audioName||'音频文件')+'</div>'; }
+    else { box.innerHTML='<div style="color:var(--warn);font-size:12px;margin-bottom:10px">音频文件在本设备不存在，点「设置公网音频链接」或「上传本设备音频」，或用浏览器的语音朗读。</div>'; }
   });
 }
 function playerHTML(m){
@@ -485,8 +490,8 @@ function playerHTML(m){
   <div class="toolbar"><button class="btn" onclick="playMaterial('${m.id}')">播放全文</button><button class="btn btn-ghost" onclick="stopSpeak()">停止</button><select id="rate-sel" onchange="window.speechRate=Number(this.value)"><option value="0.7">0.7x 慢速</option><option value="0.85">0.85x</option><option value="1" selected>1.0x 正常</option><option value="1.2">1.2x</option></select><label style="font-size:12px;color:var(--muted)"><input type="checkbox" id="show-trans" checked onchange="toggleTrans()" style="width:auto"> 显示原文</label></div>
   <div id="file-audio"></div>
   <div class="transcript" id="transcript">${sents.map((s,i)=>'<span class="sent" id="sent-'+i+'" onclick="speak('+JSON.stringify(esc(s)).replace(/"/g,'&quot;')+')">'+esc(s)+' </span>').join('')}</div>
-  <div class="hint">点击任意句子可单独朗读。若已上传音频文件，将优先播放音频；否则使用浏览器内置英语语音。<b>微信/QQ 内置浏览器不支持朗读</b>，请点右上角「…」用系统浏览器打开，或让老师上传音频文件（推荐，所有设备都能听）。</div>
-  <div style="margin-top:14px"><button class="btn btn-ghost" onclick="attachAudio('${m.id}')">${m.fileId?'更换音频':'上传音频（推荐）'}</button> <button class="btn btn-soft" onclick="assignMaterial('${m.id}')">布置给班级</button> <button class="btn btn-ghost" onclick="recordListen('${m.id}')">登记完成情况</button></div>`;
+  <div class="hint">点击任意句子可单独朗读。播放优先级：公网音频链接 ＞ 本设备音频 ＞ 浏览器语音合成。<b>微信/QQ 内置浏览器不支持朗读</b>，建议老师点「设置公网音频链接」绑定在线音频，这样手机、电脑、微信里所有设备都能听。</div>
+  <div style="margin-top:14px"><button class="btn btn-soft" onclick="setAudioUrl('${m.id}')">${m.audioUrl?'修改公网音频链接':'设置公网音频链接（推荐）'}</button> <button class="btn btn-ghost" onclick="attachAudio('${m.id}')">${m.fileId?'更换本设备音频':'上传本设备音频'}</button> <button class="btn btn-ghost" onclick="assignMaterial('${m.id}')">布置给班级</button> <button class="btn btn-ghost" onclick="recordListen('${m.id}')">登记完成情况</button></div>`;
 }
 window.speechRate=1;
 let ttsUnlocked=false;
@@ -533,11 +538,22 @@ function speak(text){
   setTimeout(()=>{ if(!done){ done=true; try{speechSynthesis.speak(new SpeechSynthesisUtterance(text));markSentence(text,true);}catch(e){toast('语音加载失败，请上传音频文件或换浏览器','bad');} } },2000);
 }
 function stopSpeak(){ if(ttsSupported()) try{speechSynthesis.cancel();}catch(e){} document.querySelectorAll('.sent')?.forEach(s=>s.classList.remove('on')); playingUtter=null; }
-function playMaterial(id){ const m=DB.materials.find(x=>x.id===id); if(!m)return; if(m.fileId){ idbGet(m.fileId).then(f=>{ if(f){ const a=new Audio(URL.createObjectURL(f.blob)); a.playbackRate=window.speechRate||1; a.play(); return; } speak(m.text); }); } else speak(m.text); }
+function playMaterial(id){ const m=DB.materials.find(x=>x.id===id); if(!m)return; if(m.audioUrl){ const a=new Audio(m.audioUrl); a.playbackRate=window.speechRate||1; a.play().catch(()=>speak(m.text)); return; } if(m.fileId){ idbGet(m.fileId).then(f=>{ if(f){ const a=new Audio(URL.createObjectURL(f.blob)); a.playbackRate=window.speechRate||1; a.play(); return; } speak(m.text); }); } else speak(m.text); }
 function toggleTrans(){ $('#transcript').style.visibility=$('#show-trans').checked?'visible':'hidden'; }
 function openMaterial(id){ curMaterialId=id; renderListenPage(); }
 function editMaterial(id){ const m=DB.materials.find(x=>x.id===id)||{}; openModal(id?'编辑听读材料':'新增听读材料',`<div class="field"><label>标题</label><input id="f-title" value="${esc(m.title)}"></div><div class="field"><label>年级</label><input id="f-grade" value="${esc(m.grade||'三年级')}"></div><div class="field"><label>类型</label><select id="f-type"><option value="listen" ${m.type==='listen'?'selected':''}>听读</option><option value="read" ${m.type==='read'?'selected':''}>阅读</option></select></div><div class="field"><label>正文（英文）</label><textarea id="f-text" rows="7" placeholder="粘贴英文短文，系统会按句号/问号自动分句">${esc(m.text)}</textarea></div><div class="hint">音频请在保存后，用播放器下方的「上传音频」按钮添加。</div>`,()=>{ const title=$('#f-title').value.trim(), text=$('#f-text').value.trim(); if(!title||!text){toast('标题和正文必填','bad');return false;} const target=id?m:{id:uid()}; Object.assign(target,{title,grade:$('#f-grade').value.trim(),type:$('#f-type').value,text,createdAt:target.createdAt||now()}); if(!id)DB.materials.push(target); saveDB(); renderPage(); if(!id) openMaterial(target.id); toast('已保存','ok'); }); }
 function delMaterial(id){ if(!confirm('确定删除该材料？'))return; DB.materials=DB.materials.filter(x=>x.id!==id); if(curMaterialId===id)curMaterialId=null; saveDB(); renderPage(); }
+function setAudioUrl(id){
+  const m=DB.materials.find(x=>x.id===id); if(!m)return;
+  const url=prompt('请输入公网可访问的音频地址（mp3/m4a/wav 等，所有设备都能播放）。\n留空并确定可清除公网链接：\n\n示例：https://mrzhang116.github.io/magical-english/audio/m1.mp3', m.audioUrl||'');
+  if(url===null) return;
+  const v=url.trim();
+  if(v && !/^https?:\/\//i.test(v)){ toast('请输入以 http:// 或 https:// 开头的完整链接','bad'); return; }
+  if(v){ m.audioUrl=v; if(!m.audioName) m.audioName='在线音频'; }
+  else delete m.audioUrl;
+  saveDB(); toast(v?'公网音频已设置，所有设备打开链接都能播放':'已清除公网音频链接','ok');
+  renderListenPage();
+}
 function attachAudio(id){
   const m=DB.materials.find(x=>x.id===id); if(!m)return;
   const i=$('#global-file'); i.value=''; i.accept='audio/*';
@@ -548,8 +564,8 @@ function attachAudio(id){
     try{
       if(!IDB) await initIDB();
       const aid=uid(); await idbPut(f,aid);
-      m.fileId=aid; m.audioName=f.name;
-      saveDB(); toast('音频已保存，本设备播放时会优先使用它','ok');
+      m.fileId=aid; m.audioName=f.name; delete m.audioUrl;
+      saveDB(); toast('音频已保存到本设备；若要所有设备都能听，请点「设置公网音频链接」','ok');
       curMaterialId=id;
       if(PAGE!=='teacher-listen') navigate('teacher-listen');
       else renderListenPage();
